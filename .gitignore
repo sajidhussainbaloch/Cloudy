@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+.env
+.env.local
+*.db
+*.db-journal
+test-proxy.js
+.DS_Store
+Thumbs.db

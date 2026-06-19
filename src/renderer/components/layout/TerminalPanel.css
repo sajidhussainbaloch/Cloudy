@@ -1,0 +1,45 @@
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  background: #0d1117;
+  border-top: 1px solid #21262d;
+  height: 200px;
+  min-height: 80px;
+}
+.terminal-panel.maximized {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  z-index: 100;
+}
+
+.terminal-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 10px;
+  background: #161b22;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.terminal-panel-title {
+  font-size: 11px; color: #8b949e; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+
+.terminal-panel-actions { display: flex; gap: 2px; }
+.terminal-action-btn {
+  width: 22px; height: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: none; color: #8b949e;
+  border-radius: 4px; cursor: pointer;
+}
+.terminal-action-btn:hover { background: #21262d; color: #c9d1d9; }
+
+.terminal-panel-body {
+  flex: 1;
+  padding: 4px 8px;
+  overflow: hidden;
+}
+.terminal-panel-body .xterm { height: 100%; }

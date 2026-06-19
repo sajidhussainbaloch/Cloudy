@@ -1,0 +1,18 @@
+.status-bar {
+  display: flex; align-items: center; height: 24px;
+  padding: 0 12px; background: var(--bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--font-size-xs); color: var(--text-muted);
+  font-family: var(--font-mono); flex-shrink: 0; gap: 8px;
+}
+.status-bar-left, .status-bar-right { display: flex; align-items: center; gap: 6px; }
+.status-bar-center { flex: 1; }
+.status-sep { color: var(--border-subtle); }
+
+.status-toggle {
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+  background: transparent; border: none; color: var(--text-muted);
+  border-radius: var(--radius-sm); cursor: pointer; transition: all var(--transition-base);
+}
+.status-toggle:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.status-toggle.active { color: var(--accent-primary); }
