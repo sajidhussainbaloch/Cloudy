@@ -1,18 +1,22 @@
 .titlebar {
-  display: flex; align-items: center; height: 48px;
-  padding: 0 8px; background: var(--bg-panel);
-  border-bottom: 1px solid var(--border-subtle);
+  display: flex; align-items: center; height: 44px;
+  padding: 0 var(--space-3); background: var(--bg-panel);
+  box-shadow: 0 1px 12px rgba(0,0,0,0.2);
   flex-shrink: 0; -webkit-app-region: drag;
-  gap: 12px;
+  gap: var(--space-3);
+  z-index: 10;
 }
 
 .titlebar-left {
-  display: flex; align-items: center; gap: 8px;
-  -webkit-app-region: no-drag; min-width: 220px;
+  display: flex; align-items: center; gap: var(--space-2);
+  -webkit-app-region: no-drag;
 }
-.titlebar-center { flex: 1; }
+.titlebar-center {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  -webkit-app-region: no-drag;
+}
 .titlebar-right {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--space-1);
   -webkit-app-region: no-drag;
 }
 
@@ -23,40 +27,64 @@
 }
 .titlebar-toggle:hover { background: var(--bg-hover); color: var(--text-secondary); }
 
-.titlebar-name {
-  font-family: var(--font-mono); font-size: var(--font-size-sm);
-  color: var(--text-muted); font-weight: 600; letter-spacing: 1px;
+.titlebar-icon-img { border-radius: 3px; flex-shrink: 0; }
+.titlebar-logo {
+  display: flex; align-items: center; gap: var(--space-2);
+  font-family: var(--font-ui); font-size: var(--font-size-sm);
+  color: var(--text-primary); font-weight: 700; letter-spacing: -0.3px;
 }
+.titlebar-logo svg { flex-shrink: 0; }
+
+.titlebar-project {
+  font-family: var(--font-ui); font-size: var(--font-size-sm);
+  color: var(--text-secondary); font-weight: 500;
+  max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.titlebar-model-info {
+  display: flex; align-items: center; gap: var(--space-1);
+  padding: 2px 8px; border-radius: var(--radius-md);
+  background: var(--bg-surface); color: var(--text-secondary);
+  font-size: var(--font-size-xs); font-weight: 500; white-space: nowrap;
+}
+.titlebar-model-info svg { opacity: 0.5; flex-shrink: 0; }
+.titlebar-model-text { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .titlebar-icon-btn {
   width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text-muted);
   border-radius: var(--radius-sm); cursor: pointer; transition: all var(--transition-base);
 }
-.titlebar-icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-secondary); box-shadow: var(--glow-sm); }
+.titlebar-icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-secondary); }
 .titlebar-icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 
+.titlebar-avatar {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--accent-primary);
+  color: #fff; display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700;
+}
+
 .titlebar-status {
-  display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  display: flex; align-items: center; gap: 5px; padding: 0 var(--space-1);
 }
 .titlebar-dot {
-  width: 8px; height: 8px; border-radius: 50%; opacity: 0.7;
+  width: 7px; height: 7px; border-radius: 50%; opacity: 0.8;
   transition: background-color var(--transition-base);
 }
 .titlebar-dot.pulsing { animation: pulse-glow 1.5s ease-in-out infinite; }
 .titlebar-status-label {
   font-size: var(--font-size-xs); color: var(--text-muted);
-  font-family: var(--font-mono);
+  font-weight: 500;
 }
 
 .titlebar-win-controls {
-  display: flex; margin-left: 8px;
+  display: flex; margin-left: var(--space-1);
 }
 .titlebar-win-controls button {
-  width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 26px; display: flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text-muted);
   cursor: pointer; transition: all var(--transition-base);
   border-radius: var(--radius-sm); margin: 0 1px;
 }
 .titlebar-win-controls button:hover { background: var(--bg-hover); color: var(--text-secondary); }
-.titlebar-win-controls .titlebar-close:hover { background: #e81123; color: #fff; }
+.titlebar-win-controls .titlebar-close:hover { background: #E81123; color: #fff; }

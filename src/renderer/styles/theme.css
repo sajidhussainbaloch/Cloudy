@@ -1,29 +1,36 @@
 :root {
-  --bg-darkest: #0d0d0f;
-  --bg-panel: #111116;
-  --bg-surface: #1a1a22;
-  --bg-hover: #1f1f2a;
-  --border-subtle: #2a2a38;
-  --border-active: #4f46e5;
-  --accent-primary: #818cf8;
-  --accent-secondary: #38bdf8;
-  --accent-glow: #6366f1;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
+  --bg-darkest: #0B1020;
+  --bg-panel: #111827;
+  --bg-surface: #161B2E;
+  --bg-hover: #1E293B;
+  --border-subtle: #1E293B;
+  --border-active: #8B5CF6;
+  --accent-primary: #8B5CF6;
+  --accent-hover: #A78BFA;
+  --accent-glow: #8B5CF6;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
   --text-muted: #475569;
-  --error: #f87171;
-  --success: #4ade80;
-  --warning: #fbbf24;
-  --amber: #fbbf24;
-  --blue: #60a5fa;
-  --green: #4ade80;
-  --red: #f87171;
+  --error: #F87171;
+  --success: #22C55E;
+  --warning: #FBBF24;
+  --amber: #FBBF24;
+  --blue: #60A5FA;
+  --green: #22C55E;
+  --red: #F87171;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
 
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
-  --font-size-xs: 11px;
-  --font-size-sm: 12px;
-  --font-size-base: 13px;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-base: 14px;
   --font-size-md: 14px;
   --font-size-lg: 16px;
   --font-size-xl: 20px;
@@ -38,9 +45,13 @@
   --transition-base: 150ms ease;
   --transition-slow: 250ms ease;
 
-  --glow-sm: 0 0 6px rgba(99, 102, 241, 0.3);
-  --glow-md: 0 0 12px rgba(99, 102, 241, 0.4);
-  --glow-lg: 0 0 20px rgba(99, 102, 241, 0.5);
+  --glow-sm: 0 0 8px rgba(139, 92, 246, 0.25);
+  --glow-md: 0 0 16px rgba(139, 92, 246, 0.35);
+  --glow-lg: 0 0 24px rgba(139, 92, 246, 0.45);
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.25);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.3);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -55,14 +66,15 @@ body {
   background: var(--bg-darkest);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a4a; }
 
-::selection { background: rgba(99, 102, 241, 0.3); color: var(--text-primary); }
+::selection { background: rgba(139, 92, 246, 0.3); color: var(--text-primary); }
 
 .app-shell {
   display: flex; flex-direction: column; height: 100%;
@@ -141,5 +153,24 @@ body {
   border-color: var(--accent-glow);
   box-shadow: var(--glow-sm);
   color: var(--text-primary);
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(139, 92, 246, 0.08);
+}
+
+/* Light theme */
+:root.light-mode {
+  --bg-darkest: #F8F9FA;
+  --bg-panel: #FFFFFF;
+  --bg-surface: #F1F3F5;
+  --bg-hover: #E9ECEF;
+  --border-subtle: #DEE2E6;
+  --border-active: #7C3AED;
+  --accent-primary: #7C3AED;
+  --accent-secondary: #0EA5E9;
+  --accent-glow: #7C3AED;
+  --text-primary: #1A1A2E;
+  --text-secondary: #495057;
+  --text-muted: #868E96;
+  --error: #E03131;
+  --success: #2F9E44;
+  --warning: #F59F00;
 }

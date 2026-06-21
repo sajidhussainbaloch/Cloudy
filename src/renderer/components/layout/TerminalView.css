@@ -1,0 +1,44 @@
+.terminal-view {
+  width: 100%;
+  height: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  outline: none;
+  position: relative;
+}
+
+.terminal-view .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+.terminal-view .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2a3a transparent;
+}
+
+.terminal-view .xterm-viewport::-webkit-scrollbar {
+  width: 6px;
+}
+
+.terminal-view .xterm-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.terminal-view .xterm-viewport::-webkit-scrollbar-thumb {
+  background: #2a2a3a;
+  border-radius: 3px;
+}
+
+.terminal-view .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: #3a3a4a;
+}
+
+.terminal-view .xterm-helper-textarea {
+  opacity: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  position: absolute !important;
+  left: -9999px !important;
+}

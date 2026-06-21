@@ -9,6 +9,44 @@ const DEFAULT_CLAUDE_PATHS = [
   'claude',
 ];
 
+/**
+ * Parse a .cmd/.bat file to extract the actual executable it launches.
+ * Handles both node-script wrappers and native .exe wrappers.
+ *   "%dp0%\node_modules\@scope\pkg\bin\claude.exe" %*   → { exe, args: [] }
+ *   "%~dp0\node.exe" "%~dp0\node_modules\pkg\cli.js" %* → { exe: node.exe, args: [script] }
+ * Returns { exe, args } or null if parsing fails.
+ */
+export function resolveCmdScript(cmdPath: string): { exe: string; args: string[] } | null {
+  try {
+    const content = fs.readFileSync(cmdPath, 'utf-8');
+    const dir = path.dirname(cmdPath);
+
+    // Replace batch variable patterns with the actual directory
+    const expand = (s: string) =>
+      s.replace(/%dp0%/gi, dir).replace(/%~dp0%/gi, dir).replace(/%~dp0/gi, dir);
+
+    // Find the first quoted pair on a line with %*: "exe" "script" %*
+    // or: "native.exe" %*
+    const quotedLine = content.match(/"([^"]+)"(?:\s+"([^"]+)")?\s+%\*/);
+    if (quotedLine) {
+      const exe = expand(quotedLine[1]);
+      const script = quotedLine[2] ? expand(quotedLine[2]) : null;
+      return { exe: path.resolve(dir, exe), args: script ? [script] : [] };
+    }
+
+    // Fallback: any quoted executable path followed by %*
+    const exeMatch = content.match(/"([^"]+\.\w+)"\s+%\*/);
+    if (exeMatch) {
+      const exe = expand(exeMatch[1]);
+      return { exe: path.resolve(dir, exe), args: [] };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ClaudeResult {
   success: boolean;
   result?: string;

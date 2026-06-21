@@ -1,67 +1,31 @@
-.mascot-wrapper {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  user-select: none;
-}
+.mascot-wrapper { position: relative; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+.mascot { transition: transform 0.3s ease, filter 0.3s ease; }
+.mascot svg { filter: drop-shadow(0 2px 6px rgba(139, 92, 246, 0.2)); }
 
-.mascot {
-  transition: transform 0.3s ease;
-}
-
-.mascot-idle { animation: float 3s ease-in-out infinite; }
-.mascot-sleeping { animation: nod 4s ease-in-out infinite; filter: brightness(0.4); }
-.mascot-responding { animation: nod 1.2s ease-in-out infinite; }
-.mascot-greeting { animation: shake 0.5s ease; }
-.mascot-error { animation: shake 0.3s ease; }
+.mascot-idle { animation: float-slow 4s ease-in-out infinite; }
 .mascot-thinking { filter: brightness(1.1); }
+.mascot-thinking svg { animation: pulse-soft 1.5s ease-in-out infinite; }
+.mascot-responding svg { animation: pulse-soft 0.8s ease-in-out infinite; }
+.mascot-error { animation: shiver 0.3s ease; }
+.mascot-error svg { filter: drop-shadow(0 2px 8px rgba(248, 113, 113, 0.4)); }
+.mascot-sleeping { opacity: 0.5; animation: float-slow 6s ease-in-out infinite; }
+.mascot-greeting { animation: pop 0.4s ease; }
 
 .mascot-bubble {
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 6px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 3px 8px;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  animation: fade-in-up 0.2s ease;
-  z-index: 10;
+  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+  margin-bottom: 6px; background: var(--bg-surface); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md); padding: 4px 10px;
+  font-family: var(--font-mono); font-size: var(--font-size-xs);
+  color: var(--text-secondary); white-space: nowrap;
+  animation: fade-in-up 0.2s ease; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
 }
 .mascot-bubble::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border: 5px solid transparent;
-  border-top-color: var(--border-subtle);
+  content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: var(--border-subtle);
 }
 
-/* Show/hide eye states */
-.mascot-eyes-closed, .mascot-eyes-wide, .mascot-pupils { display: none; }
-
-.mascot-idle .mascot-pupils { display: inline; }
-.mascot-idle .mascot-eyes-wide { display: none; }
-.mascot-idle .mascot-eyes-closed { display: none; }
-
-.mascot-sleeping .mascot-eyes-closed { display: inline; }
-.mascot-sleeping .mascot-eyes-open { display: none; }
-.mascot-sleeping .mascot-pupils { display: none; }
-
-.mascot-error .mascot-eyes-wide { display: inline; }
-.mascot-error .mascot-eyes-open { display: none; }
-.mascot-error .mascot-pupils { display: none; }
-.mascot-error .mascot-body { fill: #f87171; }
-
-.mascot-thinking .mascot-pupils { display: inline; animation: spin-eyes 2s linear infinite; transform-origin: 12px 15px; }
-
-.mascot-body { transition: fill 0.3s ease; }
-.mascot-antenna { transition: stroke 0.3s ease; }
+@keyframes float-slow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+@keyframes pulse-soft { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.85;transform:scale(0.97)} }
+@keyframes shiver { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-3px)} 40%{transform:translateX(3px)} 60%{transform:translateX(-2px)} 80%{transform:translateX(2px)} }
+@keyframes pop { 0%{transform:scale(0.8);opacity:0} 50%{transform:scale(1.05)} 100%{transform:scale(1);opacity:1} }
+@keyframes fade-in-up { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }

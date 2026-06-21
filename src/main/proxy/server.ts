@@ -54,17 +54,10 @@ let config: ProxyConfig = {
   debug: false,
 };
 
-const MODEL_MAP: Record<string, string> = {
-  'claude-sonnet-4-20250514': 'deepseek-chat',
-  'claude-sonnet-4-20250514-v1': 'deepseek-chat',
-  'claude-3-opus-20240229': 'deepseek-chat',
-  'claude-3-5-sonnet-20241022': 'deepseek-chat',
-  'claude-3-5-haiku-20241022': 'deepseek-chat',
-  'claude-haiku-3-5-20241022': 'deepseek-chat',
-};
+const MODEL_MAP: Record<string, string> = {};
 
-function resolveModel(anthropicModel: string): string {
-  return MODEL_MAP[anthropicModel] || config.provider.model;
+function resolveModel(_anthropicModel: string): string {
+  return config.provider.model;
 }
 
 let server: http.Server | null = null;

@@ -111,3 +111,16 @@
   border-radius: var(--radius-md); font-size: var(--font-size-sm); color: var(--success);
 }
 .supabase-check { flex-shrink: 0; }
+
+/* Thin sync-only row for sidebar */
+.sidebar-sync-row {
+  display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+  font-size: var(--font-size-xs); font-family: var(--font-mono);
+  color: var(--text-muted); border-top: 1px solid var(--border-subtle);
+}
+.sidebar-sync-status { flex: 1; }
+.sidebar-sync-status.online { color: var(--success); }
+.sidebar-sync-status.offline { color: var(--text-muted); }
+.sidebar-sync-email { font-size: 10px; color: var(--text-muted); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-sync-logout { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--text-muted); cursor: pointer; border-radius: 3px; }
+.sidebar-sync-logout:hover { color: var(--error); }

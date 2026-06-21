@@ -12,6 +12,14 @@ interface TerminalPanelProps {
   maximized: boolean;
 }
 
+let termInstance: Terminal | null = null;
+
+export function writeToTerminal(text: string) {
+  if (termInstance) {
+    termInstance.writeln(text);
+  }
+}
+
 function TerminalPanel({ visible, onClose, onToggleMaximize, maximized }: TerminalPanelProps) {
   const termRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
@@ -23,7 +31,7 @@ function TerminalPanel({ visible, onClose, onToggleMaximize, maximized }: Termin
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 13,
-      fontFamily: "'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace",
+      fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
       theme: {
         background: '#0d1117',
         foreground: '#c9d1d9',
@@ -54,10 +62,11 @@ function TerminalPanel({ visible, onClose, onToggleMaximize, maximized }: Termin
     fitAddon.fit();
 
     term.writeln('Cloudy Terminal');
-    term.writeln('$ _');
+    term.writeln('');
 
     xtermRef.current = term;
     fitAddonRef.current = fitAddon;
+    termInstance = term;
 
     const handleResize = () => fitAddon.fit();
     window.addEventListener('resize', handleResize);
@@ -66,6 +75,7 @@ function TerminalPanel({ visible, onClose, onToggleMaximize, maximized }: Termin
       window.removeEventListener('resize', handleResize);
       term.dispose();
       xtermRef.current = null;
+      termInstance = null;
     };
   }, [visible]);
 

@@ -1,0 +1,52 @@
+  ⎿  Failed to reconnect to cloudy-browser: -320001 server
+
+     Project MCPs (D:\ff\.mcp.json)
+   ❯ cloudy-browser · ✘ failed
+
+   ※ Run claude --debug to see error logs
+   https://code.claude.com/docs/en/mcp for help
+   ↑/↓ to navigate · Enter to confirm · Esc to cancelowser · ✘ failed
+Diagnostics
+Currently running: npm-global (2.1.167)
+Commit: 9e75a3f301cb
+Platform: win32-x64
+Path: C:\Users\Musab\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe
+Config install method: global
+Search: OK (bundled)
+
+   Updates
+Auto-updates: disabled (config)
+Auto-update channel: latest
+Last update attempt: success → 2.1.167 (2026-06-06)
+Stable version: 2.1.170
+Latest version: 2.1.183
+
+   Background server
+Status: not running
+Mode: ephemeral
+See claude daemon status for details
+
+   Remote Control
+Status: disabled
+✓ First-party provider (api.anthropic.com)
+✓ Not disabled by org policy (disableRemoteControl)
+✗ claude.ai OAuth token present
+✗ claude.ai subscriber auth active
+✗ OAuth token has user:profile scope
+✗ Organization UUID resolved
+✓ Feature-flag evaluation enabled
+✓ tengu_ccr_bridge gate (no server response this session)
+Remote Control requires a claude.ai subscription. Run `claude auth login` to sign in with your claude.ai account.
+isGrowthBookEnabled=true
+telemetryDisabledBy=none
+DISABLE_GROWTHBOOK=unset
+hasFreshGrowthBookFeatures=false
+growthBookFeaturesLoaded=330
+growthBookLastFetched=12s ago
+tengu_ccr_bridge=true                                                                                                                        ↓
+
+   ✘ MCP servers
+1 MCP server(s) not connected — run /mcp to authenticate, retry, or see details:
+cloudy-browser: failed — MCP error -32000: Connection closed
+                                                                                                                                                  ↓
+   Still having issues? Run /feedback to report details.

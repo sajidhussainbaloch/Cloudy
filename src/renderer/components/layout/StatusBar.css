@@ -1,18 +1,35 @@
 .status-bar {
-  display: flex; align-items: center; height: 24px;
-  padding: 0 12px; background: var(--bg-panel);
+  display: flex; align-items: center; height: 26px;
+  padding: 0 var(--space-4); background: var(--bg-panel);
+  flex-shrink: 0; gap: var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  font-size: var(--font-size-xs); color: var(--text-muted);
-  font-family: var(--font-mono); flex-shrink: 0; gap: 8px;
+  z-index: 5; user-select: none;
 }
-.status-bar-left, .status-bar-right { display: flex; align-items: center; gap: 6px; }
-.status-bar-center { flex: 1; }
-.status-sep { color: var(--border-subtle); }
+.status-bar-left { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.status-bar-spacer { flex: 1; }
+.status-bar-right { display: flex; align-items: center; gap: var(--space-1); }
+
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+}
+.status-dot.online { background: var(--success); box-shadow: 0 0 4px rgba(34, 197, 94, 0.4); }
+.status-dot.offline { background: var(--text-muted); }
+
+.status-item {
+  font-size: 10px; color: var(--text-muted); font-weight: 500;
+  white-space: nowrap;
+}
+.status-item.mode { font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; font-size: 9px; }
+.status-item.model { font-family: var(--font-mono); font-size: 10px; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.status-item.time { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+
+.status-sep { color: var(--text-muted); font-size: 10px; user-select: none; opacity: 0.5; }
 
 .status-toggle {
-  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
-  background: transparent; border: none; color: var(--text-muted);
-  border-radius: var(--radius-sm); cursor: pointer; transition: all var(--transition-base);
+  display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border: none; background: transparent;
+  color: var(--text-muted); cursor: pointer; border-radius: var(--radius-sm);
+  transition: all var(--transition-base);
 }
-.status-toggle:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.status-toggle:hover { color: var(--text-secondary); background: var(--bg-hover); }
 .status-toggle.active { color: var(--accent-primary); }

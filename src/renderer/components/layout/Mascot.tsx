@@ -6,91 +6,65 @@ type AppState = 'idle' | 'thinking' | 'responding' | 'error' | 'sleeping' | 'gre
 interface MascotProps {
   state: AppState;
   onClick: () => void;
+  size?: number;
+  silent?: boolean;
 }
 
-const PHRASES = [
-  'Hi 👋', 'Howdy 🤠', 'Ready when you are 💻', "Whatcha need?",
-  "Let's get to work.", 'Ask me anything.', "I'm all yours.",
-];
-const ANGRY_PHRASES = [
-  'Stop that 😑', "I'm working here…", 'Patience, coder 🧠', 'Do you mind??',
-];
-
-function Mascot({ state, onClick }: MascotProps) {
+function Mascot({ state, onClick, size = 40, silent = false }: MascotProps) {
   const [phrase, setPhrase] = useState<string | null>(null);
-  const [clickCount, setClickCount] = useState(0);
-  const [clickTimer, setClickTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [clicks, setClicks] = useState(0);
+  const [timer, setTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (silent) return;
     const id = setInterval(() => {
-      if (!phrase && state === 'idle' && Math.random() < 0.15) {
-        setPhrase(PHRASES[Math.floor(Math.random() * PHRASES.length)]);
+      if (!phrase && state === 'idle' && Math.random() < 0.12) {
+        setPhrase('Hi!');
         setTimeout(() => setPhrase(null), 2500);
       }
-    }, 8000);
+    }, 10000);
     return () => clearInterval(id);
-  }, [phrase, state]);
+  }, [phrase, state, silent]);
 
   const handleClick = useCallback(() => {
-    const count = clickCount + 1;
-    setClickCount(count);
-    if (clickTimer) clearTimeout(clickTimer);
-    const t = setTimeout(() => setClickCount(0), 1000);
-    setClickTimer(t);
-
-    if (count >= 3) {
-      setPhrase(ANGRY_PHRASES[Math.floor(Math.random() * ANGRY_PHRASES.length)]);
-      
-      setClickCount(0);
-    } else {
-      setPhrase(PHRASES[Math.floor(Math.random() * PHRASES.length)]);
-    }
+    if (silent) { onClick(); return; }
+    const c = clicks + 1; setClicks(c);
+    if (timer) clearTimeout(timer);
+    const t = setTimeout(() => setClicks(0), 1000); setTimer(t);
+    setPhrase(c >= 3 ? ['Stop that.', 'Patience!'][Math.floor(Math.random() * 2)] : 'Hi!');
+    if (c >= 3) setClicks(0);
     setTimeout(() => setPhrase(null), 2500);
     onClick();
-  }, [clickCount, clickTimer, onClick]);
+  }, [clicks, timer, onClick, silent]);
 
-  const stateClass = `mascot mascot-${state}`;
+  const s = size;
 
   return (
-    <div className="mascot-wrapper" onClick={handleClick} title="Click me!">
-      {phrase && <div className="mascot-bubble">{phrase}</div>}
-      <div className={stateClass}>
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+    <div className={`mascot-wrapper ${silent ? 'mascot-silent' : ''}`} onClick={handleClick} title={silent ? undefined : 'Click me!'}>
+      {phrase && !silent && <div className="mascot-bubble">{phrase}</div>}
+      <div className={`mascot mascot-${state}`}>
+        <svg width={s} height={s} viewBox="0 0 690 690" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="mascot-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#818cf8" />
-              <stop offset="100%" stopColor="#6366f1" />
-            </linearGradient>
+            <filter id="mascot-glow">
+              <feDropShadow dx="0" dy="4" stdDeviation="8" floodColor="#8B5CF6" floodOpacity="0.3"/>
+            </filter>
           </defs>
-          {/* Body */}
-          <ellipse cx="16" cy="17" rx="11" ry="10" fill="url(#mascot-grad)" className="mascot-body" />
-          {/* Antenna */}
-          <path d="M16 7 L16 4" stroke="url(#mascot-grad)" strokeWidth="1.5" strokeLinecap="round" className="mascot-antenna" />
-          <circle cx="16" cy="3.5" r="1.5" fill="#818cf8" className="mascot-antenna-dot" />
-          {/* Eyes - idle */}
-          <g className="mascot-eyes-open">
-            <circle cx="12" cy="15" r="1.8" fill="#fff" />
-            <circle cx="20" cy="15" r="1.8" fill="#fff" />
+          <g transform="translate(345,345)" filter="url(#mascot-glow)">
+            <circle cx="0" cy="0" r="148" fill="none" stroke="#8B5CF6" strokeWidth="28" strokeLinecap="round" strokeDasharray="820 1000" transform="rotate(-108)">
+              <animateTransform attributeName="transform" type="rotate" from="-108" to="252" dur="20s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="0" cy="0" r="148" fill="none" stroke="#A78BFA" strokeWidth="8" strokeLinecap="round" strokeDasharray="72 1000" strokeDashoffset="-836" transform="rotate(-108)">
+              <animateTransform attributeName="transform" type="rotate" from="-108" to="252" dur="20s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="0" cy="0" r="84" fill="none" stroke="#8B5CF6" strokeWidth="14" strokeLinecap="round" strokeDasharray="456 1000" transform="rotate(-130)">
+              <animateTransform attributeName="transform" type="rotate" from="-130" to="230" dur="15s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="0" cy="0" r="84" fill="none" stroke="#A78BFA" strokeWidth="5" strokeLinecap="round" strokeDasharray="34 1000" strokeDashoffset="-470" transform="rotate(-130)">
+              <animateTransform attributeName="transform" type="rotate" from="-130" to="230" dur="15s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="0" cy="0" r="20" fill="#8B5CF6"/>
+            <circle cx="0" cy="0" r="8" fill="#0B1020"/>
           </g>
-          {/* Eyes - sleeping */}
-          <g className="mascot-eyes-closed">
-            <line x1="10" y1="15" x2="14" y2="15" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
-            <line x1="18" y1="15" x2="22" y2="15" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
-          </g>
-          {/* Eyes - wide (error) */}
-          <g className="mascot-eyes-wide">
-            <circle cx="12" cy="15" r="2.4" fill="#fff" />
-            <circle cx="20" cy="15" r="2.4" fill="#fff" />
-            <circle cx="12" cy="15" r="1.2" fill="#0d0d0f" />
-            <circle cx="20" cy="15" r="1.2" fill="#0d0d0f" />
-          </g>
-          {/* Pupils (spinning during thinking) */}
-          <g className="mascot-pupils">
-            <circle cx="12" cy="15" r="0.9" fill="#0d0d0f" />
-            <circle cx="20" cy="15" r="0.9" fill="#0d0d0f" />
-          </g>
-          {/* Mouth - idle */}
-          <path d="M13 20 Q16 22 19 20" stroke="#fff" strokeWidth="1" strokeLinecap="round" fill="none" className="mascot-mouth" />
         </svg>
       </div>
     </div>

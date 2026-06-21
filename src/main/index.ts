@@ -3,7 +3,9 @@ import path from 'path';
 import fs from 'fs';
 import { startProxy, stopProxy, getConfig, updateConfig } from './proxy';
 import { detectClaude, getClaudeVersion } from './claude';
-import { ensureSession, stopActiveSession, getActiveSession } from './session';
+import { spawnTerminal, writeToTerminal, resizeTerminal, killTerminal, restartTerminal, setTerminalWindow, isTerminalActive } from './terminal';
+import { startMcpServer, stopMcpServer, setupMcpIpc } from './mcp/McpServer';
+import type { SyncedSession } from './sync';
 
 function readEnvFromFile(): Record<string, string> {
   const envPaths = [
@@ -36,11 +38,14 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Cloudy',
+    icon: path.join(__dirname, '../../resources/icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
+      webviewTag: true,
     },
     show: false,
     backgroundColor: '#0d1117',
@@ -55,13 +60,18 @@ function createWindow() {
     mainWindow!.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 
-  return mainWindow!
+  setTerminalWindow(mainWindow!);
+  return mainWindow!;
 }
 
 function setupIPC() {
   ipcMain.handle('proxy:status', () => getConfig());
   ipcMain.handle('proxy:update', (_e, c) => updateConfig(c));
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('app:home-dir', () => require('os').homedir());
+  ipcMain.handle('app:check-dir', (_e, dirPath: string) => {
+    try { return fs.existsSync(dirPath); } catch { return false; }
+  });
   ipcMain.handle('claude:status', () => {
     const pth = detectClaude();
     return { installed: !!pth, path: pth, version: getClaudeVersion() };
@@ -84,8 +94,37 @@ function setupIPC() {
   });
   ipcMain.on('window:close', () => mainWindow?.close());
 
-  // Session DB
-  const { createSession, listSessions, deleteSession, getSessionMessages } = require('./db');
+  // ── Terminal IPC ──────────────────────────
+  ipcMain.handle('terminal:spawn', async (_e, params: { cwd?: string; providerId?: string; modelName?: string; cols?: number; rows?: number }) => {
+    return await spawnTerminal(params);
+  });
+
+  ipcMain.handle('terminal:write', async (_e, data: string) => {
+    writeToTerminal(data);
+    return true;
+  });
+
+  ipcMain.handle('terminal:resize', async (_e, cols: number, rows: number) => {
+    resizeTerminal(cols, rows);
+    return true;
+  });
+
+  ipcMain.handle('terminal:kill', async () => {
+    await killTerminal();
+    return true;
+  });
+
+  ipcMain.handle('terminal:restart', async (_e, params?: { cwd?: string; providerId?: string; modelName?: string; cols?: number; rows?: number }) => {
+    return await restartTerminal(params);
+  });
+
+  ipcMain.handle('terminal:status', async () => {
+    return isTerminalActive();
+  });
+
+  // ── Session DB ────────────────────────────
+  const { createSession, listSessions, deleteSession, getSessionMessages, updateSession } = require('./db');
+
   ipcMain.handle('sessions:list', async () => {
     return await listSessions();
   });
@@ -96,12 +135,91 @@ function setupIPC() {
     await deleteSession(sessionId);
     return true;
   });
+  ipcMain.handle('sessions:save', async (_e, data: { id: string; title: string; cwd: string; modelId?: string; providerId?: string }) => {
+    await createSession({
+      id: data.id,
+      title: data.title,
+      created_at: Date.now(),
+      updated_at: Date.now(),
+      model_id: data.modelId || '',
+      provider_id: data.providerId || '',
+      working_dir: data.cwd || '',
+    });
+    return true;
+  });
+  ipcMain.handle('sessions:update', async (_e, data: { id: string; title?: string }) => {
+    await updateSession(data.id, {
+      updated_at: Date.now(),
+      ...(data.title ? { title: data.title } : {}),
+    });
+    return true;
+  });
 
-  // Supabase — auto-configured from .env
+  // ── MCP ────────────────────────────────────
+  const { setSelectedElement } = require('./mcp/McpServer');
+  ipcMain.handle('mcp:set-selected-element', (_e, info: any) => {
+    setSelectedElement(info || null);
+  });
+
+  // ── Sync: Claude project sessions ─────────
+  const { listClaudeSessions, watchClaudeSessions } = require('./sync');
+  let sessionWatchers = new Map<string, () => void>();
+
+  ipcMain.handle('sync:list-claude-sessions', async (_e, cwd: string) => {
+    return listClaudeSessions(cwd);
+  });
+
+  ipcMain.handle('sync:watch', async (_e, cwd: string) => {
+    // Stop ALL existing watchers (only one active at a time)
+    for (const [, stop] of sessionWatchers) stop();
+    sessionWatchers.clear();
+
+    const stop = watchClaudeSessions(cwd, async (sessions: SyncedSession[]) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        // Sync to our DB — lightweight, messages loaded lazily on resume
+        for (const s of sessions) {
+          try {
+            await createSession({
+              id: s.id,
+              title: s.title,
+              created_at: s.created_at,
+              updated_at: s.updated_at,
+              model_id: '',
+              provider_id: '',
+              working_dir: s.cwd,
+            });
+          } catch {
+            try {
+              await updateSession(s.id, {
+                title: s.title,
+                updated_at: s.updated_at,
+              });
+            } catch { /* ignore */ }
+          }
+        }
+
+        mainWindow.webContents.send('sync:sessions-updated', sessions);
+      }
+    });
+
+    sessionWatchers.set(cwd, stop);
+    return true;
+  });
+
+  ipcMain.handle('sync:unwatch', async (_e, cwd: string) => {
+    const stop = sessionWatchers.get(cwd);
+    if (stop) {
+      stop();
+      sessionWatchers.delete(cwd);
+    }
+    return true;
+  });
+
+  // ── Supabase ──────────────────────────────
   const { signUp, supabaseLogin, supabaseLogout, isLoggedIn, isConfigured, initSupabase } = require('./supabase');
-  
+
   initSupabase().catch(() => {});
-  
+
   ipcMain.handle('supabase:signup', async (_e, { email, password }: { email: string; password: string }) => {
     return await signUp(email, password);
   });
@@ -115,167 +233,149 @@ function setupIPC() {
   ipcMain.handle('supabase:status', async () => {
     return { configured: isConfigured(), loggedIn: await isLoggedIn() };
   });
-}
 
-function setupStreamingIPC() {
-  const { saveMessage, createSession, updateSession } = require('./db');
-  const { syncMessageToCloud, syncSessionToCloud, initSupabase, isLoggedIn } = require('./supabase');
+  // ── Provider IPC ──────────────────────────
+  const { saveProvider, listProviders, deleteProvider, getProvider, saveModels, getModels, getAllModels, updateModelStatus, getModelStatuses } = require('./db');
 
-  // Initialize supabase from stored config
-  initSupabase().catch(() => {});
-
-  ipcMain.on('chat:send-stream', async (event, data: {
-    requestId: string; message: string; cwd?: string; sessionId?: string;
-  }) => {
-    const { requestId, message, cwd, sessionId } = data;
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return;
-
-    const send = (chunk: Record<string, unknown>) => {
-      if (!win.isDestroyed()) {
-        win.webContents.send('chat:stream-event', { requestId, ...chunk });
-      }
-    };
-
-    // Auto-create session if not exists
-    let activeSessionId = sessionId;
-    if (!activeSessionId) {
-      activeSessionId = `session_${Date.now().toString(36)}`;
-      await createSession({
-        id: activeSessionId, title: message.slice(0, 100),
-        created_at: Date.now(), updated_at: Date.now(),
-        model_id: 'deepseek-chat', provider_id: 'deepseek', working_dir: cwd || '',
-      });
-      send({ type: 'session_created', sessionId: activeSessionId });
+  ipcMain.handle('providers:save', async (_e, data: { name: string; baseUrl: string; apiKey: string; models: Array<{ name: string; supportsVision?: boolean; contextWindow?: number }> }) => {
+    const id = `prov_${Date.now().toString(36)}`;
+    await saveProvider({ id, name: data.name, base_url: data.baseUrl, api_key: data.apiKey });
+    if (data.models.length > 0) {
+      await saveModels(id, data.models);
     }
-
-    // Save user message
-    const userMsgId = `msg_${Date.now().toString(36)}_u`;
-    await saveMessage({
-      id: userMsgId, session_id: activeSessionId, role: 'user',
-      content: JSON.stringify([{ type: 'text', text: message }]),
-      timestamp: Date.now(), sequence: Date.now(),
-    });
-
-    let currentToolCmd = '';
-    let fullResponse = '';
-
-    try {
-      const session = await ensureSession(cwd || process.cwd());
-      await session.send(requestId, message, {
-        onText(text) {
-          fullResponse += text;
-          send({ type: 'text_delta', text });
-        },
-        onToolStart(name, id) {
-          currentToolCmd = '';
-          send({ type: 'tool_start', toolName: name, toolId: id });
-        },
-        onToolProgress(data) {
-          try {
-            const parsed = JSON.parse(data);
-            if (parsed.done) {
-              send({ type: 'tool_done', toolId: parsed.id, toolOutput: parsed.output || '', toolError: parsed.error || false });
-            } else {
-              currentToolCmd += data;
-              try {
-                const cmd = JSON.parse(currentToolCmd);
-                const display = cmd.command || cmd.file_path || cmd.path || cmd.query || '';
-                send({ type: 'tool_delta', toolInput: display.slice(0, 200) });
-              } catch { /* partial JSON, skip */ }
-            }
-          } catch { /* non-JSON data, skip */ }
-        },
-        onComplete(result) {
-          // Save assistant response
-          const assistantContent = JSON.stringify(
-            fullResponse ? [{ type: 'text', text: fullResponse }] : []
-          );
-          saveMessage({
-            id: `msg_${Date.now().toString(36)}_a`,
-            session_id: activeSessionId,
-            role: 'assistant',
-            content: assistantContent,
-            timestamp: Date.now(),
-            sequence: Date.now(),
-          }).catch(() => {});
-
-          // Update session
-          updateSession(activeSessionId, {
-            updated_at: Date.now(),
-            title: message.slice(0, 100),
-          }).catch(() => {});
-
-          // Cloud sync
-          isLoggedIn().then((loggedIn: boolean) => {
-            if (loggedIn) {
-              syncSessionToCloud({
-                id: activeSessionId, title: message.slice(0, 100),
-                created_at: Date.now(), updated_at: Date.now(),
-                model_id: 'deepseek-chat', provider_id: 'deepseek', message_count: 1,
-              }).catch(() => {});
-              syncMessageToCloud({
-                id: `msg_${Date.now().toString(36)}_a`,
-                session_id: activeSessionId, role: 'assistant',
-                content: JSON.stringify(fullResponse ? [{ type: 'text', text: fullResponse }] : []),
-                timestamp: Date.now(), sequence: Date.now(),
-              }).catch(() => {});
-            }
-          }).catch(() => {});
-
-          send({
-            type: 'complete',
-            result: result.result,
-            success: result.success,
-            error: result.error,
-            sessionId: result.sessionId || activeSessionId,
-            durationMs: result.durationMs,
-            numTurns: result.numTurns,
-            costUsd: result.costUsd,
-          });
-        },
-        onError(error) { send({ type: 'error', error }); },
-      });
-    } catch (err) {
-      send({ type: 'error', error: String(err) });
-    }
+    return { id, name: data.name };
   });
 
-  ipcMain.handle('session:change-dir', async (_event, dir: string) => {
-    const session = getActiveSession();
-    if (session) await session.restart();
+  ipcMain.handle('providers:list', async () => {
+    return await listProviders();
+  });
+
+  ipcMain.handle('providers:delete', async (_e, id: string) => {
+    await deleteProvider(id);
     return true;
   });
+
+  ipcMain.handle('providers:get-models', async (_e, providerId: string) => {
+    return await getModels(providerId);
+  });
+
+  ipcMain.handle('providers:get-all-models', async () => {
+    return await getAllModels();
+  });
+
+  ipcMain.handle('providers:activate', async (_e, data: { providerId: string; modelName: string; cwd?: string }) => {
+    console.log(`[main] Activating provider: ${data.providerId} model: ${data.modelName}`);
+    const provider = await getProvider(data.providerId);
+    if (!provider) {
+      console.log(`[main] Provider not found: ${data.providerId}`);
+      return { success: false, error: 'Provider not found in database' };
+    }
+
+    console.log(`[main] Loaded provider: ${provider.name} | base: ${provider.base_url} | key: ${provider.api_key ? provider.api_key.slice(0, 8) + '...' : 'MISSING'}`);
+
+    updateConfig({
+      provider: {
+        name: provider.name,
+        baseUrl: provider.base_url,
+        apiKey: provider.api_key,
+        model: data.modelName,
+      },
+    });
+
+    console.log(`[main] Proxy updated to: ${provider.name}/${data.modelName}`);
+
+    // TerminalView (renderer) will spawn the terminal — don't duplicate here
+    return { success: true, provider: provider.name, model: data.modelName };
+  });
+
+  ipcMain.handle('providers:list-remote-models', async (_e, { baseUrl, apiKey }: { baseUrl: string; apiKey: string }) => {
+    try {
+      const url = baseUrl.replace(/\/+$/, '') + '/models';
+      const res = await fetch(url, {
+        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        // Provider doesn't support listing — return empty
+        return [];
+      }
+      const data = await res.json();
+      const models = (data.data || data || []).map((m: any) => m.id || m.name || '').filter(Boolean);
+      return models;
+    } catch {
+      return [];
+    }
+  });
+
+  ipcMain.handle('providers:update-model-status', async (_e, { providerId, modelName, status }: { providerId: string; modelName: string; status: string }) => {
+    await updateModelStatus(providerId, modelName, status);
+    return true;
+  });
+
+  ipcMain.handle('providers:get-model-statuses', async (_e, providerId: string) => {
+    return await getModelStatuses(providerId);
+  });
+
+  // ── KV store ──────────────────────────────
+  const { saveKv, getKv } = require('./db');
+  ipcMain.handle('kv:save', async (_e, { key, value }: { key: string; value: string }) => {
+    await saveKv(key, value);
+  });
+  ipcMain.handle('kv:get', async (_e, key: string) => {
+    return await getKv(key);
+  });
+
+  // ── MCP IPC listeners ──────────────────────
+  setupMcpIpc();
 }
 
+// Catch node-pty AttachConsole crashes on Windows
+process.on('uncaughtException', (err) => {
+  if (err?.message?.includes?.('AttachConsole') || err?.stack?.includes?.('conpty_console_list_agent')) {
+    console.warn('[main] node-pty AttachConsole error (non-fatal):', err.message);
+    return;
+  }
+  console.error('[main] Uncaught exception:', err);
+});
+
 app.whenReady().then(async () => {
+  const { initDatabase } = require('./db');
+  await initDatabase();
+  console.log('[main] Database initialized');
+
+  // Set app icon
+  const iconPath = path.join(__dirname, '../../resources/icon_64.png');
+  if (fs.existsSync(iconPath)) {
+    app.setAppUserModelId('com.cloudy.app');
+  }
+
   setupIPC();
-  setupStreamingIPC();
 
   const env = readEnvFromFile();
   if (env.DEEPSEEK_API_KEY) process.env.DEEPSEEK_API_KEY = env.DEEPSEEK_API_KEY;
 
   try {
-    await startProxy({ debug: isDev });
+    await startProxy({ debug: true });
     console.log('[main] Proxy started on http://127.0.0.1:3456');
   } catch (err) {
     console.error('[main] Failed to start proxy:', err);
   }
 
-  // Start persistent Claude session eagerly
+  // Start MCP server for browser tools
   try {
-    await ensureSession();
-    console.log('[main] Claude session ready');
+    const { port } = await startMcpServer();
+    console.log(`[main] MCP server started on port ${port}`);
   } catch (err) {
-    console.error('[main] Failed to start Claude session:', err);
+    console.error('[main] Failed to start MCP server:', err);
   }
 
   createWindow();
 });
 
 app.on('before-quit', async () => {
-  await stopActiveSession();
+  await killTerminal();
   await stopProxy();
+  await stopMcpServer();
 });
 
 app.on('window-all-closed', () => {
