@@ -12,8 +12,9 @@ import type {
   OpenAIMessage,
 } from './types';
 
-export function anthropicToOpenAI(request: AnthropicRequest, targetModel: string): OpenAIRequest {
+export function anthropicToOpenAI(request: AnthropicRequest, targetModel: string, vision?: boolean): OpenAIRequest {
   const messages: OpenAIMessage[] = [];
+  const canUseVision = vision !== false;
 
   if (request.system) {
     const systemContent = typeof request.system === 'string'
@@ -29,7 +30,7 @@ export function anthropicToOpenAI(request: AnthropicRequest, targetModel: string
   }
 
   for (const msg of request.messages) {
-    const converted = convertAnthropicMessage(msg);
+    const converted = convertAnthropicMessage(msg, canUseVision);
     messages.push(...converted);
   }
 
@@ -54,7 +55,7 @@ export function anthropicToOpenAI(request: AnthropicRequest, targetModel: string
   return openaiReq;
 }
 
-function convertAnthropicMessage(msg: AnthropicMessage): OpenAIMessage[] {
+function convertAnthropicMessage(msg: AnthropicMessage, canUseVision?: boolean): OpenAIMessage[] {
   const contentBlocks = typeof msg.content === 'string'
     ? [{ type: 'text' as const, text: msg.content }]
     : msg.content;
@@ -63,19 +64,6 @@ function convertAnthropicMessage(msg: AnthropicMessage): OpenAIMessage[] {
     .filter((b) => b.type === 'text')
     .map((b) => (b as { type: 'text'; text: string }).text);
 
-  const imageParts = contentBlocks
-    .filter((b) => b.type === 'image' || b.type === 'image_url')
-    .map((b) => {
-      if (b.type === 'image') {
-        const img = b as { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
-        return {
-          type: 'image_url' as const,
-          image_url: { url: `data:${img.source.media_type};base64,${img.source.data}` },
-        };
-      }
-      return b as { type: 'image_url'; image_url: { url: string } };
-    });
-
   const toolUseParts = contentBlocks
     .filter((b) => b.type === 'tool_use')
     .map((b) => b as { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> });
@@ -83,6 +71,23 @@ function convertAnthropicMessage(msg: AnthropicMessage): OpenAIMessage[] {
   const toolResultParts = contentBlocks
     .filter((b) => b.type === 'tool_result')
     .map((b) => b as { type: 'tool_result'; tool_use_id: string; content: string });
+
+  // Only process images if the model supports vision
+  const imageParts: { type: 'image_url'; image_url: { url: string } }[] = [];
+  if (canUseVision !== false) {
+    const imgBlocks = contentBlocks.filter((b) => b.type === 'image' || b.type === 'image_url');
+    for (const b of imgBlocks) {
+      if (b.type === 'image') {
+        const img = b as { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
+        imageParts.push({
+          type: 'image_url' as const,
+          image_url: { url: `data:${img.source.media_type};base64,${img.source.data}` },
+        });
+      } else {
+        imageParts.push(b as { type: 'image_url'; image_url: { url: string } });
+      }
+    }
+  }
 
   if (toolUseParts.length > 0 && msg.role === 'assistant') {
     return [{

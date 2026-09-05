@@ -1,11 +1,12 @@
 .terminal-view {
-  width: 100%;
   height: 100%;
+  width: 100%;
   padding: 8px 12px;
   box-sizing: border-box;
   overflow: hidden;
   outline: none;
   position: relative;
+  min-height: 0;
 }
 
 .terminal-view .xterm {

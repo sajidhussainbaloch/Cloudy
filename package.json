@@ -6,10 +6,10 @@
   "scripts": {
     "dev": "concurrently -k \"npm run dev:renderer\" \"npm run dev:main\"",
     "dev:renderer": "vite",
-    "dev:main": "tsc -p tsconfig.main.json && cross-env NODE_ENV=development electron .",
+    "dev:main": "tsc -p tsconfig.main.json && node -e \"require('fs').cpSync('src/main/browser/browser.html','dist/main/browser/browser.html')\" && cross-env NODE_ENV=development electron .",
     "build": "npm run build:renderer && npm run build:main",
     "build:renderer": "tsc -p tsconfig.renderer.json && vite build",
-    "build:main": "tsc -p tsconfig.main.json",
+    "build:main": "tsc -p tsconfig.main.json && node -e \"require('fs').cpSync('src/main/browser/browser.html','dist/main/browser/browser.html')\"",
     "start": "electron .",
     "package": "npm run build && electron-builder",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit"

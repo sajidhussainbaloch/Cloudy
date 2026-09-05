@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+
 import Titlebar from './components/layout/Titlebar';
 import Sidebar from './components/layout/Sidebar';
 import ProviderModal from './components/layout/ProviderModal';
@@ -7,7 +8,7 @@ import AuthModal from './components/layout/AuthModal';
 import StatusBar from './components/layout/StatusBar';
 import EditorPanel from './components/layout/EditorPanel';
 import TerminalPanel from './components/layout/TerminalPanel';
-import BrowserPanel from './components/layout/BrowserPanel';
+
 import TerminalView from './components/layout/TerminalView';
 import MatrixRain from './components/effects/MatrixRain';
 import './styles/theme.css';
@@ -66,7 +67,12 @@ declare global {
       removeMcpExecuteJsListener: () => void;
       onMcpCaptureScreenshot: (callback: (data: { id: string }) => void) => void;
       removeMcpCaptureScreenshotListener: () => void;
+      mcpSetVisionCapability: (vision: boolean) => Promise<boolean>;
+      ensureMcpConfig: (cwd: string) => Promise<boolean>;
       platform: string;
+      browserOpen: () => Promise<boolean>;
+      browserClose: () => Promise<boolean>;
+      browserIsOpen: () => Promise<boolean>;
     };
   }
 }
@@ -105,6 +111,7 @@ function App() {
   const [supabaseEmail, setSupabaseEmail] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [lightMode, setLightMode] = useState(false);
+  const [autoMcpEnabled, setAutoMcpEnabled] = useState(true);
 
   // ── Theme ──────────────────────────────────
   useEffect(() => {
@@ -162,6 +169,10 @@ function App() {
       if (home) setWorkingDir(home);
     }).catch(() => {});
 
+    window.cloudyAPI?.getSetting?.('auto_mcp_enabled').then((v: string | null) => {
+      if (v !== null) setAutoMcpEnabled(v === '1');
+    }).catch(() => {});
+
     window.cloudyAPI?.getSetting?.('last_provider').then((json: string | null) => {
       if (json) try { const p = JSON.parse(json); setActiveProvider(p); } catch {}
     }).catch(() => {});
@@ -190,11 +201,32 @@ function App() {
     const handler = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === '`') { e.preventDefault(); setTerminalOpen(t => !t); }
       else if (e.ctrlKey && e.key === 'e') { e.preventDefault(); setEditorOpen(t => !t); }
-      else if (e.ctrlKey && e.key === 'b') { e.preventDefault(); setBrowserOpen(t => !t); }
+      else if (e.ctrlKey && e.key === 'b') { e.preventDefault(); toggleBrowser(); }
       else if (e.ctrlKey && e.key === ',') { e.preventDefault(); setSettingsOpen(true); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  // Sync browserOpen state with actual window state
+  useEffect(() => {
+    const t = setInterval(async () => {
+      const isOpen = await window.cloudyAPI?.browserIsOpen();
+      setBrowserOpen(!!isOpen);
+    }, 2000);
+    return () => clearInterval(t);
+  }, []);
+
+  // ── Browser external window ───────────────
+  const toggleBrowser = useCallback(async () => {
+    const open = await window.cloudyAPI?.browserIsOpen();
+    if (open) {
+      await window.cloudyAPI?.browserClose();
+      setBrowserOpen(false);
+    } else {
+      await window.cloudyAPI?.browserOpen();
+      setBrowserOpen(true);
+    }
   }, []);
 
   // ── Actions ────────────────────────────────
@@ -203,12 +235,16 @@ function App() {
     if (dir) {
       setWorkingDir(dir);
 
+      if (autoMcpEnabled) {
+        window.cloudyAPI?.ensureMcpConfig(dir).catch(() => {});
+      }
+
       if (!sessionActive) {
         await window.cloudyAPI.restartTerminal({ cwd: dir, providerId: activeProvider.id, modelName: activeModel });
         setTerminalReady(true);
       }
     }
-  }, [activeProvider.id, activeModel, sessionActive]);
+  }, [activeProvider.id, activeModel, sessionActive, autoMcpEnabled]);
 
   const cleanTitle = (raw: string): string => {
     let t = raw.trim().replace(/[.,!?;:]+$/, '');
@@ -246,13 +282,30 @@ function App() {
     setActiveProvider({ id: providerId, name: providerName });
     setActiveModel(modelName);
     setSessionActive(true);
+
+    // Pass vision capability to MCP server
+    const model = providerModels.find(m => m.name === modelName && m.provider_id === providerId);
+    const supportsVision = model ? !!(model.supports_vision) : true;
+    window.cloudyAPI?.mcpSetVisionCapability(supportsVision).catch(() => {});
+
     await window.cloudyAPI.activateProvider({ providerId, modelName, cwd: dir || undefined });
+
+    // Auto-create .mcp.json if enabled and not home dir
+    if (autoMcpEnabled && dir) {
+      window.cloudyAPI?.ensureMcpConfig(dir).catch(() => {});
+    }
+
     setTerminalReady(true);
-  }, [workingDir]);
+  }, [workingDir, providerModels, autoMcpEnabled]);
 
   const handleModelSelect = useCallback(async (providerId: string, providerName: string, modelName: string) => {
     setActiveProvider({ id: providerId, name: providerName });
     setActiveModel(modelName);
+
+    // Update MCP server with vision capability
+    const model = providerModels.find(m => m.name === modelName && m.provider_id === providerId);
+    const supportsVision = model ? !!(model.supports_vision) : false;
+    window.cloudyAPI?.mcpSetVisionCapability(supportsVision).catch(() => {});
 
     try {
       const result = await window.cloudyAPI.activateProvider({ providerId, modelName });
@@ -267,7 +320,7 @@ function App() {
 
     window.cloudyAPI.saveSetting('last_provider', JSON.stringify({ id: providerId, name: providerName })).catch(() => {});
     window.cloudyAPI.saveSetting('last_model', modelName).catch(() => {});
-  }, []);
+  }, [providerModels]);
 
   const handleProviderChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
     const pid = e.target.value;
@@ -387,7 +440,7 @@ function App() {
                   <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
                 </svg>
               </button>
-              <button className="toolbar-icon-btn" onClick={() => setBrowserOpen(!browserOpen)} title="Toggle browser (Ctrl+B)">
+              <button className="toolbar-icon-btn" onClick={toggleBrowser} title="Toggle browser (Ctrl+B)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
@@ -405,7 +458,6 @@ function App() {
             </div>
           </div>
 
-          {/* Main terminal area */}
           <div className="chat-area">
             {!sessionActive ? (
               <StartScreen
@@ -413,9 +465,15 @@ function App() {
                 providerModels={providerModels}
                 modelStatuses={modelStatuses}
                 workingDir={workingDir}
+                autoMcpEnabled={autoMcpEnabled}
                 onPickModel={handlePickModel}
                 onPickDirectory={handlePickDirectory}
                 onOpenProviders={() => setProviderModalOpen(true)}
+                onToggleAutoMcp={() => {
+                  const next = !autoMcpEnabled;
+                  setAutoMcpEnabled(next);
+                  window.cloudyAPI?.saveSetting('auto_mcp_enabled', next ? '1' : '0').catch(() => {});
+                }}
               />
             ) : (
               <TerminalView
@@ -429,7 +487,6 @@ function App() {
             )}
           </div>
 
-          {/* Secondary terminal panel (Ctrl+`) */}
           {terminalOpen && (
             <TerminalPanel
               visible={terminalOpen}
@@ -443,11 +500,6 @@ function App() {
         {/* Editor panel (Ctrl+E) */}
         {editorOpen && (
           <EditorPanel visible={editorOpen} onClose={() => setEditorOpen(false)} />
-        )}
-
-        {/* Browser panel (Ctrl+B) */}
-        {browserOpen && (
-          <BrowserPanel visible={browserOpen} onClose={() => setBrowserOpen(false)} workingDir={workingDir} />
         )}
       </div>
 
@@ -463,7 +515,7 @@ function App() {
         lightMode={lightMode}
         onToggleTerminal={() => setTerminalOpen(!terminalOpen)}
         onToggleEditor={() => setEditorOpen(!editorOpen)}
-        onToggleBrowser={() => setBrowserOpen(!browserOpen)}
+        onToggleBrowser={toggleBrowser}
         onToggleTheme={() => setLightMode(!lightMode)}
         showInfo={sessionActive}
       />
@@ -507,12 +559,14 @@ interface StartScreenProps {
   providerModels: Array<{ id: string; provider_id: string; name: string; provider_name: string; supports_vision: number; context_window: number }>;
   modelStatuses: Record<string, string>;
   workingDir: string;
+  autoMcpEnabled: boolean;
   onPickModel: (providerId: string, providerName: string, modelName: string) => void;
   onPickDirectory: () => void;
   onOpenProviders: () => void;
+  onToggleAutoMcp: () => void;
 }
 
-function StartScreen({ providers, providerModels, modelStatuses, workingDir, onPickModel, onPickDirectory, onOpenProviders }: StartScreenProps) {
+function StartScreen({ providers, providerModels, modelStatuses, workingDir, autoMcpEnabled, onPickModel, onPickDirectory, onOpenProviders, onToggleAutoMcp }: StartScreenProps) {
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [selectedModelName, setSelectedModelName] = useState<string | null>(null);
 
@@ -627,6 +681,19 @@ function StartScreen({ providers, providerModels, modelStatuses, workingDir, onP
             <span className="start-dir-path">{workingDir || 'No folder selected'}</span>
             <button className="start-browse-btn" onClick={onPickDirectory}>Browse</button>
           </div>
+        </div>
+
+        <div className="start-field mcp-toggle-row">
+          <label className="start-checkbox-label">
+            <input
+              type="checkbox"
+              className="start-checkbox"
+              checked={autoMcpEnabled}
+              onChange={onToggleAutoMcp}
+            />
+            <span>Auto-add MCP server to project</span>
+          </label>
+          <span className="start-checkbox-hint">MCP server is never added to the home directory — only to project directories</span>
         </div>
 
         <button className="start-btn" disabled={!selectedModelName} onClick={handleStart}>

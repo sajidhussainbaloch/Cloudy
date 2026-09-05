@@ -4,9 +4,27 @@
 // proxies to the Cloudy MCP HTTP server, writes responses to stdout.
 
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
 
 const MCP_HOST = '127.0.0.1';
-const MCP_PORT = 3457;
+
+// Read port from temp file written by the MCP server, fall back to 3457
+let MCP_PORT = 3457;
+try {
+  const portFile = path.join(os.tmpdir(), '.cloudy-mcp-port.json');
+  if (fs.existsSync(portFile)) {
+    const data = JSON.parse(fs.readFileSync(portFile, 'utf-8'));
+    if (data && data.port) MCP_PORT = data.port;
+    process.stderr.write('[cloudy-mcp] Using MCP port ' + MCP_PORT + ' from ' + portFile + '\n');
+  } else {
+    process.stderr.write('[cloudy-mcp] Port file not found at ' + portFile + ', using default ' + MCP_PORT + '\n');
+  }
+} catch (e) {
+  process.stderr.write('[cloudy-mcp] Error reading port file: ' + (e.message || String(e)) + ', using default ' + MCP_PORT + '\n');
+}
+
 const TIMEOUT_MS = 30000;
 const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 1000;
@@ -59,24 +77,19 @@ function postToServer(body, attempt = 0) {
       if (resolved) return;
       if (attempt < MAX_RETRIES && err.code === 'ECONNREFUSED') {
         // Server might still be starting up — retry
+        process.stderr.write('[cloudy-mcp] Connection refused (attempt ' + (attempt + 1) + '/3), retrying in ' + RETRY_DELAY_MS + 'ms\n');
         setTimeout(() => {
           resolve(postToServer(body, attempt + 1));
         }, RETRY_DELAY_MS);
       } else {
+        const errMsg = attempt > 0
+          ? 'MCP server at ' + MCP_HOST + ':' + MCP_PORT + ' not ready yet (attempt ' + (attempt + 1) + '/3). Make sure Cloudy is running with browser open (Ctrl+B).'
+          : 'Cannot connect to MCP server at ' + MCP_HOST + ':' + MCP_PORT + '. Make sure Cloudy is running with browser open (Ctrl+B).';
+        process.stderr.write('[cloudy-mcp] Error: ' + errMsg + ' (' + (err.code || err.message || String(err)) + ')\n');
         resolve({
           jsonrpc: '2.0',
           id: body.id != null ? body.id : null,
-          error: {
-            code: -32000,
-            message:
-              attempt > 0
-                ? 'Cloudy MCP server at ' + MCP_HOST + ':' + MCP_PORT + ' is not ready yet. Make sure Cloudy is running.'
-                : 'Cannot connect to Cloudy MCP server at ' +
-                  MCP_HOST +
-                  ':' +
-                  MCP_PORT +
-                  '. Make sure Cloudy is running and the browser panel is open (Ctrl+B).',
-          },
+          error: { code: -32000, message: errMsg },
         });
       }
     };
@@ -158,4 +171,16 @@ process.stdin.on('end', () => {
 process.on('uncaughtException', () => {});
 process.on('unhandledRejection', () => {});
 
-process.stderr.write('[cloudy-mcp] Bridge started\n');
+process.stderr.write('[cloudy-mcp] Bridge started, connecting to ' + MCP_HOST + ':' + MCP_PORT + '\n');
+
+// Startup health check — ping the MCP server
+(function healthCheck() {
+  const req = http.get('http://' + MCP_HOST + ':' + MCP_PORT + '/mcp', { timeout: 3000 }, (res) => {
+    process.stderr.write('[cloudy-mcp] Health check: server responded (status ' + res.statusCode + ')\n');
+    res.resume();
+  });
+  req.on('error', (err) => {
+    process.stderr.write('[cloudy-mcp] Health check: ' + (err.code || err.message || String(err)) + ' — is Cloudy running with browser open?\n');
+  });
+  req.on('timeout', () => { req.destroy(); });
+})();

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src *">
+<title>Cloudy Proxy Settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="window-controls">
+  <button class="win-btn minimize" id="btn-minimize">─</button>
+  <button class="win-btn close" id="btn-close">✕</button>
+</div>
+
+<div class="container">
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon"></div>
+      <div>
+        <h1>Cloudy Proxy</h1>
+        <p class="subtitle">Route Claude Code through any LLM provider</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="status-bar" class="status-bar">
+    <div class="status-indicator" id="status-indicator"></div>
+    <span id="status-text">Initializing...</span>
+    <span id="request-count" class="request-count"></span>
+  </div>
+
+  <div class="section">
+    <h2>Provider</h2>
+
+    <div class="field">
+      <label>Preset</label>
+      <div class="preset-row">
+        <select id="preset-select">
+          <option value="">— Select a provider preset —</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Name</label>
+      <input id="provider-name" type="text" placeholder="My Provider">
+    </div>
+
+    <div class="field">
+      <label>Base URL</label>
+      <input id="provider-url" type="text" placeholder="https://api.deepseek.com/v1">
+    </div>
+
+    <div class="field">
+      <label>API Key</label>
+      <div class="key-row">
+        <input id="provider-key" type="password" placeholder="sk-...">
+        <button class="btn-sm" id="btn-toggle-key" title="Show/Hide">👁</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Model</label>
+      <div class="model-row">
+        <select id="model-select">
+          <option value="">— Select model —</option>
+        </select>
+        <button class="btn-sm" id="btn-scan">Scan</button>
+      </div>
+      <div id="scan-msg" class="scan-msg"></div>
+    </div>
+
+    <div class="field">
+      <label>Vision</label>
+      <label class="toggle">
+        <input type="checkbox" id="vision-toggle">
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">Enable vision support</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Proxy</h2>
+
+    <div class="field">
+      <label>Port</label>
+      <input id="proxy-port" type="number" value="3456" min="1024" max="65535">
+    </div>
+
+    <div class="field">
+      <label>Auto-start proxy</label>
+      <label class="toggle">
+        <input type="checkbox" id="autostart-toggle">
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">Start proxy when app launches</span>
+      </label>
+    </div>
+
+    <div class="field">
+      <label>Set Claude Code env vars</label>
+      <label class="toggle">
+        <input type="checkbox" id="envvars-toggle">
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">Set ANTHROPIC_BASE_URL + ANTHROPIC_API_KEY</span>
+      </label>
+    </div>
+
+    <div id="env-notice" class="notice" style="display:none">
+      <strong>Note:</strong> Environment variables will be set system-wide via setx.
+      You need to <strong>restart VS Code / terminal</strong> for the changes to take effect.
+      After that, running <code>claude</code> will use the proxy and your selected provider.
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="apply-btn" class="btn primary">Apply &amp; Restart Proxy</button>
+    <button id="test-btn" class="btn secondary">Test Connection</button>
+  </div>
+
+  <div id="result-msg" class="result-msg"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

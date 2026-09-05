@@ -146,4 +146,5 @@ export interface ProxyConfig {
   port: number;
   provider: ProviderConfig;
   debug: boolean;
+  vision?: boolean;
 }

@@ -141,6 +141,12 @@ contextBridge.exposeInMainWorld('cloudyAPI', {
     ipcRenderer.invoke('mcp:set-selected-element', info);
   },
 
+  mcpSetVisionCapability: (vision: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('mcp:set-vision-capability', vision),
+
+  ensureMcpConfig: (cwd: string): Promise<boolean> =>
+    ipcRenderer.invoke('mcp:ensure-config', cwd),
+
   mcpExecResult: (id: string, result: unknown, error: string | null): void => {
     ipcRenderer.invoke('mcp:exec-result', { id, result, error });
   },
@@ -178,6 +184,11 @@ contextBridge.exposeInMainWorld('cloudyAPI', {
   },
 
   platform: process.platform,
+
+  // ── Browser external window ────────────────
+  browserOpen: () => ipcRenderer.invoke('browser:open'),
+  browserClose: () => ipcRenderer.invoke('browser:close'),
+  browserIsOpen: () => ipcRenderer.invoke('browser:is-open'),
 
   // ── KV store ──────────────────────────────
   saveSetting: (key: string, value: string): Promise<void> => ipcRenderer.invoke('kv:save', { key, value }),

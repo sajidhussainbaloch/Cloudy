@@ -6,5 +6,9 @@ out/
 *.db
 *.db-journal
 test-proxy.js
+*.log
+cloudy-tray/release/
+cloudy-tray/dist/
+cloudy-tray/out/
 .DS_Store
 Thumbs.db

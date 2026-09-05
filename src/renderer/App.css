@@ -6,7 +6,7 @@
 
 .chat-area {
   flex: 1; overflow: hidden; padding: 0;
-  position: relative; z-index: 1;
+  position: relative; z-index: 1; min-height: 0;
 }
 
 /* ── Action bar (compact) ──────────────────── */
@@ -144,6 +144,33 @@
 }
 .start-btn:active:not(:disabled) { transform: translateY(0); }
 .start-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.mcp-toggle-row { padding-top: var(--space-1); }
+.start-checkbox-label {
+  display: flex; align-items: center; gap: var(--space-2);
+  cursor: pointer; font-size: var(--font-size-xs);
+  color: var(--text-secondary); font-family: var(--font-ui);
+}
+.start-checkbox {
+  appearance: none; width: 14px; height: 14px;
+  border: 1.5px solid var(--border-subtle); border-radius: 3px;
+  background: var(--bg-surface); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: all var(--transition-base);
+}
+.start-checkbox:checked {
+  background: var(--accent-primary); border-color: var(--accent-primary);
+}
+.start-checkbox:checked::after {
+  content: ''; display: block; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-1px);
+}
+.start-checkbox-hint {
+  font-size: 10px; color: var(--text-muted);
+  font-family: var(--font-mono); margin-left: 22px;
+  margin-top: 2px;
+}
 
 .start-primary-btn {
   padding: var(--space-3) var(--space-6);

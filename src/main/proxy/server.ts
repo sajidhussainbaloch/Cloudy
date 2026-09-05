@@ -52,6 +52,7 @@ let config: ProxyConfig = {
     model: 'deepseek-chat',
   },
   debug: false,
+  vision: false,
 };
 
 const MODEL_MAP: Record<string, string> = {};
@@ -109,7 +110,10 @@ export function updateConfig(cfg: Partial<ProxyConfig>): ProxyConfig {
   if (cfg.provider) {
     config.provider = { ...config.provider, ...cfg.provider };
   }
-  log(`Config updated — provider: ${config.provider.name}, model: ${config.provider.model}`);
+  if (cfg.vision !== undefined) {
+    config.vision = cfg.vision;
+  }
+  log(`Config updated — provider: ${config.provider.name}, model: ${config.provider.model}, vision: ${config.vision}`);
   return getConfig();
 }
 
@@ -177,7 +181,7 @@ async function handleMessages(req: http.IncomingMessage, res: http.ServerRespons
   const anthropicReq: AnthropicRequest = JSON.parse(body);
 
   const targetModel = resolveModel(anthropicReq.model);
-  const openaiReq: OpenAIRequest = anthropicToOpenAI(anthropicReq, targetModel);
+  const openaiReq: OpenAIRequest = anthropicToOpenAI(anthropicReq, targetModel, config.vision);
 
   log(`→ ${config.provider.name} | model=${targetModel} | stream=${openaiReq.stream}`);
 

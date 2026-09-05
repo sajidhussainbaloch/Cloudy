@@ -1,5 +1,9 @@
 import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import os from 'os';
 import { ipcMain, BrowserWindow } from 'electron';
+import { isBrowserOpen } from '../browser/browser';
 
 const MCP_PORT_START = 3457;
 const REQUEST_TIMEOUT = 15000;
@@ -23,9 +27,15 @@ const pendingScreenshots = new Map<string, PendingRequest>();
 
 // ── Shared state ─────────────────────────────
 let selectedElement: Record<string, unknown> | null = null;
+let isVisionModel = false;
 
 export function setSelectedElement(info: Record<string, unknown> | null) {
   selectedElement = info;
+}
+
+export function setModelVisionCapability(vision: boolean) {
+  isVisionModel = vision;
+  console.log(`[MCP] Vision capability set to ${vision}`);
 }
 
 // ── IPC Setup (called from main process) ─────
@@ -51,9 +61,10 @@ export function setupMcpIpc() {
 
 // ── Renderer IPC helpers ─────────────────────
 function sendToRenderer(type: 'execute-js' | 'capture-screenshot', payload: Record<string, unknown>): Promise<unknown> {
+  if (!isBrowserOpen()) throw new Error('Browser is not open. Open the browser window first (Ctrl+B).');
   const wins = BrowserWindow.getAllWindows();
-  const win = wins[0];
-  if (!win || win.isDestroyed()) throw new Error('Cloudy window is not available');
+  const win = wins.find(w => !w.isDestroyed() && w.getTitle() === 'Cloudy Browser') || null;
+  if (!win) throw new Error('Browser window is not available');
 
   const id = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const map = type === 'execute-js' ? pendingExecs : pendingScreenshots;
@@ -73,7 +84,7 @@ const tools: ToolDefinition[] = [
   {
     name: 'get_selected_element',
     description:
-      'Returns the HTML element that the user last selected in the Cloudy browser panel using the crosshair element selector. Includes tag name, CSS selector, text content, and outer HTML.',
+      'Returns the HTML element that the user last selected in the Cloudy browser panel using the crosshair element selector. Rich payload includes: tag name, CSS selector, XPath, text content, outer HTML, all attributes, parent DOM chain (breadcrumb up to 6 levels), computed CSS styles (~20 key properties), box model (x, y, width, height), ARIA info, page URL, and page title.',
     inputSchema: { type: 'object', properties: {}, required: [] },
     handler: async () => {
       if (!selectedElement) {
@@ -126,6 +137,9 @@ const tools: ToolDefinition[] = [
       'Capture a screenshot of the current browser page. Returns a base64-encoded PNG image that vision-capable models can analyze to understand the visual state.',
     inputSchema: { type: 'object', properties: {}, required: [] },
     handler: async () => {
+      if (!isVisionModel) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: 'The current model does not support vision/image processing. Screenshot capture is not available.' }) }] };
+      }
       const data = await sendToRenderer('capture-screenshot', {});
       if (typeof data !== 'string') throw new Error('Screenshot capture failed');
       return { content: [{ type: 'image', data, mimeType: 'image/png' }] };
@@ -255,6 +269,30 @@ const tools: ToolDefinition[] = [
       return { content: [{ type: 'text', text: JSON.stringify({ success: true, message: 'Page reload initiated' }) }] };
     },
   },
+  {
+    name: 'navigate',
+    description: 'Navigate the browser to a specified URL. Accepts a URL string (with or without protocol). Example: "https://www.youtube.com" or "youtube.com".',
+    inputSchema: {
+      type: 'object',
+      properties: { url: { type: 'string', description: 'The URL to navigate to' } },
+      required: ['url'],
+    },
+    handler: async ({ url }) => {
+      if (typeof url !== 'string') throw new Error('url must be a string');
+      const escaped = url.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      await sendToRenderer('execute-js', {
+        code: [
+          '(function(){',
+          `  var u = '${escaped}';`,
+          "  if (u && !/^https?:\\/\\//i.test(u)) u = 'http://' + u;",
+          "  location.href = u;",
+          "  return JSON.stringify({ success: true, url: u });",
+          '})()',
+        ].join('\n'),
+      });
+      return { content: [{ type: 'text', text: JSON.stringify({ success: true, url }) }] };
+    },
+  },
 ];
 
 // ── JSON-RPC handler ─────────────────────────
@@ -291,17 +329,19 @@ function handleJsonRpc(body: unknown): Promise<unknown> {
   }
 
   if (method === 'tools/list') {
+    const available = isVisionModel ? tools : tools.filter((t) => t.name !== 'capture_screenshot');
     return Promise.resolve({
       jsonrpc: '2.0',
       id,
       result: {
-        tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
+        tools: available.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
       },
     });
   }
 
   if (method === 'tools/call') {
-    const tool = tools.find((t) => t.name === params?.name);
+    const available = isVisionModel ? tools : tools.filter((t) => t.name !== 'capture_screenshot');
+    const tool = available.find((t) => t.name === params?.name);
     if (!tool) {
       return Promise.resolve({
         jsonrpc: '2.0',
@@ -400,6 +440,11 @@ export async function startMcpServer(): Promise<{ port: number }> {
       s.listen(port, '127.0.0.1', () => {
         server = s;
         actualPort = port;
+        // Write port to temp file so the bridge script (cloudy-mcp.js) can discover it
+        try {
+          const portFile = path.join(os.tmpdir(), '.cloudy-mcp-port.json');
+          fs.writeFileSync(portFile, JSON.stringify({ port }), 'utf-8');
+        } catch (_) { /* non-critical */ }
         console.log(`[MCP] Server listening on http://127.0.0.1:${port}`);
         resolve({ port });
       });

@@ -4,7 +4,9 @@ import fs from 'fs';
 import { startProxy, stopProxy, getConfig, updateConfig } from './proxy';
 import { detectClaude, getClaudeVersion } from './claude';
 import { spawnTerminal, writeToTerminal, resizeTerminal, killTerminal, restartTerminal, setTerminalWindow, isTerminalActive } from './terminal';
-import { startMcpServer, stopMcpServer, setupMcpIpc } from './mcp/McpServer';
+import { startMcpServer, stopMcpServer, setupMcpIpc, setModelVisionCapability } from './mcp/McpServer';
+import { ensureMcpConfig } from './mcp/mcpConfig';
+import { openBrowserWindow, closeBrowserWindow, isBrowserOpen } from './browser/browser';
 import type { SyncedSession } from './sync';
 
 function readEnvFromFile(): Record<string, string> {
@@ -155,10 +157,31 @@ function setupIPC() {
     return true;
   });
 
+  // ── Browser window (external) ─────────────
+  ipcMain.handle('browser:open', () => {
+    openBrowserWindow();
+    return true;
+  });
+  ipcMain.handle('browser:close', () => {
+    closeBrowserWindow();
+    return true;
+  });
+  ipcMain.handle('browser:is-open', () => {
+    return isBrowserOpen();
+  });
+
   // ── MCP ────────────────────────────────────
-  const { setSelectedElement } = require('./mcp/McpServer');
+  const { setSelectedElement, setModelVisionCapability } = require('./mcp/McpServer');
   ipcMain.handle('mcp:set-selected-element', (_e, info: any) => {
     setSelectedElement(info || null);
+  });
+
+  ipcMain.handle('mcp:ensure-config', (_e, cwd: string) => {
+    return ensureMcpConfig(cwd);
+  });
+
+  ipcMain.handle('mcp:set-vision-capability', (_e, vision: boolean) => {
+    setModelVisionCapability(vision);
   });
 
   // ── Sync: Claude project sessions ─────────
@@ -283,6 +306,20 @@ function setupIPC() {
     });
 
     console.log(`[main] Proxy updated to: ${provider.name}/${data.modelName}`);
+
+    // Detect vision support for MCP screenshot tool and proxy
+    try {
+      const models = await getModels(data.providerId);
+      const model = models.find((m: any) => m.name === data.modelName);
+      const supportsVision = model ? !!(model.supports_vision) : false;
+      setModelVisionCapability(supportsVision);
+      updateConfig({ vision: supportsVision });
+      console.log(`[main] MCP + proxy vision capability set to ${supportsVision} for model ${data.modelName}`);
+    } catch (err) {
+      console.warn('[main] Could not determine vision capability:', err);
+      updateConfig({ vision: false });
+      setModelVisionCapability(false);
+    }
 
     // TerminalView (renderer) will spawn the terminal — don't duplicate here
     return { success: true, provider: provider.name, model: data.modelName };

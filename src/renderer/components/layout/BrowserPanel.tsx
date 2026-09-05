@@ -1,18 +1,34 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FiRefreshCw, FiSearch, FiCrosshair, FiArrowLeft, FiHome, FiSend } from 'react-icons/fi';
+import { FiRefreshCw, FiSearch, FiCrosshair, FiArrowLeft, FiHome, FiSend, FiX } from 'react-icons/fi';
 import './BrowserPanel.css';
 
+const CLOUDY_ELEMENT_PREFIX = '__CLOUDY_ELEMENT__:';
+
 interface BrowserPanelProps {
-  visible: boolean;
   onClose: () => void;
   workingDir?: string;
 }
 
-function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
+interface SelectedElement {
+  tag: string;
+  selector: string;
+  xpath: string;
+  text: string;
+  html: string;
+  attributes: Record<string, string>;
+  parentChain: string[];
+  computedStyles: Record<string, string>;
+  boxModel: { x: number; y: number; width: number; height: number };
+  aria: Record<string, string>;
+  pageUrl: string;
+  pageTitle: string;
+}
+
+function BrowserPanel({ onClose, workingDir }: BrowserPanelProps) {
   const [url, setUrl] = useState('http://localhost:3000');
   const [currentUrl, setCurrentUrl] = useState('http://localhost:3000');
   const [selecting, setSelecting] = useState(false);
-  const [selectedInfo, setSelectedInfo] = useState('');
+  const [selectedEl, setSelectedEl] = useState<SelectedElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [promptText, setPromptText] = useState('');
@@ -20,37 +36,41 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
   const webviewRef = useRef<any>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
-  // ── Element selection handler ──────────────
-  useEffect(() => {
-    const handler = (e: MessageEvent) => {
-      if (e.data?.type === 'cloudy-element') {
-        const info = {
-          tag: e.data.tag,
-          selector: e.data.selector,
-          text: (e.data.text || '').slice(0, 1000),
-          html: (e.data.html || '').slice(0, 2000),
-        };
-        const displayText = [
-          `Tag: ${info.tag}`,
-          `Selector: ${info.selector}`,
-          `Text: ${(info.text || '').slice(0, 300)}`,
-          `HTML: ${(info.html || '').slice(0, 600)}`,
-        ].join('\n');
-        setSelectedInfo(displayText);
-        setSelecting(false);
-
-        // Share with MCP server for Claude to inspect
-        window.cloudyAPI?.mcpSetSelectedElement(info);
-
-        // Focus the prompt textarea
-        setTimeout(() => promptRef.current?.focus(), 100);
-      }
+  // ── Handle element selection from webview ──
+  const handleElementSelected = useCallback((data: any) => {
+    const el: SelectedElement = {
+      tag: data.tag,
+      selector: data.selector,
+      xpath: data.xpath || '',
+      text: (data.text || '').slice(0, 1000),
+      html: (data.html || '').slice(0, 2000),
+      attributes: data.attributes || {},
+      parentChain: data.parentChain || [data.tag],
+      computedStyles: data.computedStyles || {},
+      boxModel: data.boxModel || { x: 0, y: 0, width: 0, height: 0 },
+      aria: data.aria || {},
+      pageUrl: data.pageUrl || '',
+      pageTitle: data.pageTitle || '',
     };
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
+    setSelectedEl(el);
+    setSelecting(false);
+    window.cloudyAPI?.mcpSetSelectedElement({
+      tag: el.tag,
+      selector: el.selector,
+      xpath: el.xpath,
+      text: el.text,
+      html: el.html,
+      attributes: el.attributes,
+      parentChain: el.parentChain,
+      boxModel: el.boxModel,
+      aria: el.aria,
+      pageUrl: el.pageUrl,
+      pageTitle: el.pageTitle,
+    });
+    setTimeout(() => promptRef.current?.focus(), 100);
   }, []);
 
-  // ── MCP: Execute JavaScript in webview ─────
+  // ── MCP: Execute JavaScript ────────────────
   useEffect(() => {
     const handler = async ({ id, code }: { id: string; code: string }) => {
       const wv = webviewRef.current;
@@ -69,18 +89,17 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
     return () => window.cloudyAPI?.removeMcpExecuteJsListener();
   }, []);
 
-  // ── MCP: Capture screenshot from webview ───
+  // ── MCP: Capture screenshot ────────────────
   useEffect(() => {
     const handler = async ({ id }: { id: string }) => {
       const wv = webviewRef.current;
       if (!wv || !wv.capturePage) {
-        window.cloudyAPI?.mcpScreenshotResult(id, null, 'Webview not available or capturePage not supported');
+        window.cloudyAPI?.mcpScreenshotResult(id, null, 'Webview not available');
         return;
       }
       try {
         const img = await wv.capturePage();
         const dataUrl = img.toDataURL('image/png');
-        // Strip the data:image/png;base64, prefix — just return raw base64
         const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
         window.cloudyAPI?.mcpScreenshotResult(id, base64, null);
       } catch (err: any) {
@@ -130,7 +149,7 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
   const goBack = useCallback(() => { try { webviewRef.current?.goBack(); } catch {} }, []);
   const goHome = useCallback(() => { setUrl('http://localhost:3000'); navigate(); }, [navigate]);
 
-  // ── Element Selector ───────────────────────
+  // ── Professional Element Selector ──────────
   const injectElementSelector = useCallback(() => {
     const wv = webviewRef.current;
     if (!wv) return;
@@ -138,30 +157,128 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
       wv.executeJavaScript(`
         (function(){
           if(window.__cloudySelector)return;
+
           var overlay=document.createElement('div');
-          overlay.style.cssText='position:fixed;pointer-events:none;z-index:999999;border:2px solid #818cf8;background:rgba(99,102,241,0.15);display:none';
+          overlay.style.cssText='position:fixed;pointer-events:none;z-index:999999;border:2px solid #818cf8;background:rgba(99,102,241,0.12);display:none;transition:all 0.05s';
           document.body.appendChild(overlay);
+
           var tooltip=document.createElement('div');
-          tooltip.style.cssText='position:fixed;pointer-events:none;z-index:999999;background:#111;color:#e2e8f0;padding:4px 8px;border-radius:4px;font:11px monospace;display:none';
+          tooltip.style.cssText='position:fixed;pointer-events:none;z-index:999999;background:#1e1e2e;color:#cdd6f4;padding:6px 10px;border-radius:6px;font:11px/1.4 monospace;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.4);border:1px solid rgba(129,140,248,0.3);max-width:400px';
           document.body.appendChild(tooltip);
-          window.__cloudySelector={active:true,overlay,tooltip};
+
+          var breadcrumb=document.createElement('div');
+          breadcrumb.style.cssText='position:fixed;pointer-events:none;z-index:999999;background:#1e1e2e;color:#a6adc8;padding:3px 8px;border-radius:4px;font:10px/1.3 monospace;display:none;bottom:8px;left:8px;box-shadow:0 2px 8px rgba(0,0,0,0.3);border:1px solid rgba(129,140,248,0.2)';
+          document.body.appendChild(breadcrumb);
+
+          window.__cloudySelector={active:true,overlay,tooltip,breadcrumb};
           document.body.style.cursor='crosshair';
+
+          function getParentChain(el){
+            var chain=[];
+            var cur=el;
+            for(var i=0;i<6&&cur&&cur!==document.body;i++){
+              var t=cur.tagName.toLowerCase(),id=cur.id?'#'+cur.id:'';
+              var cls='';
+              if(cur.className&&typeof cur.className==='string'){
+                var parts=cur.className.trim().split(/\\s+/).filter(function(c){return c&&!c.startsWith('__')});
+                if(parts.length)cls='.'+parts.slice(0,2).join('.');
+              }
+              chain.push(t+id+cls);
+              cur=cur.parentElement;
+            }
+            return chain;
+          }
+
+          function getComputedStyles(el){
+            var cs=window.getComputedStyle(el);
+            var props=['color','backgroundColor','fontSize','fontWeight','padding','margin','borderRadius','border','display','position','width','height','flexDirection','alignItems','justifyContent','gap','opacity','overflow','zIndex','transform','transition','boxShadow'];
+            var styles={};
+            for(var i=0;i<props.length;i++){
+              var v=cs.getPropertyValue(props[i]);
+              if(v&&v!='none'&&v!='normal'&&v!='0px'&&!v.includes('initial'))styles[props[i]]=v;
+            }
+            return styles;
+          }
+
+          function getAttributes(el){
+            var attrs={};
+            for(var i=0;i<el.attributes.length;i++){
+              var a=el.attributes[i];
+              if(a.name!='style')attrs[a.name]=a.value;
+            }
+            return attrs;
+          }
+
+          function getAriaInfo(el){
+            var aria={};
+            ['role','label','describedby','labelledby','hidden','expanded','selected','checked','pressed','current'].forEach(function(a){
+              var v=el.getAttribute('aria-'+a);
+              if(v!==null&&v!==undefined&&v!=='false')aria[a]=v;
+            });
+            if(el.getAttribute('role'))aria['role']=el.getAttribute('role');
+            return aria;
+          }
+
+          function getXpath(el){
+            var parts=[];
+            while(el&&el.nodeType===1){
+              var idx=1;
+              var sib=el.previousSibling;
+              while(sib){if(sib.nodeType===1&&sib.tagName===el.tagName)idx++;sib=sib.previousSibling;}
+              parts.unshift(el.tagName.toLowerCase()+(idx>1?'['+idx+']':''));
+              el=el.parentElement;
+            }
+            return '/'+parts.join('/');
+          }
+
           document.addEventListener('mousemove',function(e){
             if(!window.__cloudySelector||!window.__cloudySelector.active)return;
-            var el=e.target,rect=el.getBoundingClientRect(),o=window.__cloudySelector.overlay,t=window.__cloudySelector.tooltip;
+            var el=e.target,rect=el.getBoundingClientRect(),o=window.__cloudySelector.overlay,t=window.__cloudySelector.tooltip,b=window.__cloudySelector.breadcrumb;
             o.style.left=rect.left+'px';o.style.top=rect.top+'px';o.style.width=rect.width+'px';o.style.height=rect.height+'px';o.style.display='block';
-            var tag=el.tagName.toLowerCase(),id=el.id?'#'+el.id:'',cls=el.className&&typeof el.className==='string'?'.'+el.className.trim().split(' ').slice(0,2).join('.'):'';
-            t.textContent=tag+id+cls+' '+Math.round(rect.width)+'x'+Math.round(rect.height);
-            t.style.left=(e.clientX+12)+'px';t.style.top=(e.clientY-24)+'px';t.style.display='block';
+            var tag=el.tagName.toLowerCase(),id=el.id?'#'+el.id:'';
+            var cls='';
+            if(el.className&&typeof el.className==='string'){
+              var parts=el.className.trim().split(/\\s+/).filter(function(c){return c});
+              if(parts.length)cls='.'+parts.slice(0,3).join('.');
+            }
+            var chain=getParentChain(el);
+            t.innerHTML='<strong style="color:#818cf8">'+tag+id+cls+'</strong> <span style="color:#585b70">'+Math.round(rect.width)+'×'+Math.round(rect.height)+'</span>';
+            t.style.left=(e.clientX+14)+'px';t.style.top=(e.clientY-32)+'px';t.style.display='block';
+            b.textContent=chain.join(' > ');
+            b.style.display='block';
           },true);
+
           document.addEventListener('click',function(e){
             if(!window.__cloudySelector||!window.__cloudySelector.active)return;
             e.preventDefault();e.stopPropagation();
-            var el=e.target,tag=el.tagName.toLowerCase(),id=el.id?'#'+el.id:'',cls=el.className&&typeof el.className==='string'?'.'+el.className.trim().split(' ').join('.'):'',selector=tag+id+(cls?'.'+cls:'');
-            window.postMessage({type:'cloudy-element',tag:tag,selector:selector,text:el.textContent,html:el.outerHTML},'*');
+            var el=e.target,tag=el.tagName.toLowerCase();
+            var id=el.id?'#'+el.id:'';
+            var cls='';
+            if(el.className&&typeof el.className==='string'){
+              var parts=el.className.trim().split(/\\s+/).filter(function(c){return c&&!c.startsWith('__')});
+              if(parts.length)cls='.'+parts.join('.');
+            }
+            var selector=tag+id+cls;
+            var info={
+              type:'cloudy-element',
+              tag:tag,
+              selector:selector,
+              xpath:getXpath(el),
+              text:(el.textContent||'').trim().slice(0,2000),
+              html:el.outerHTML.slice(0,5000),
+              attributes:getAttributes(el),
+              parentChain:getParentChain(el),
+              computedStyles:getComputedStyles(el),
+              boxModel:{x:Math.round(el.getBoundingClientRect().x),y:Math.round(el.getBoundingClientRect().y),width:Math.round(el.getBoundingClientRect().width),height:Math.round(el.getBoundingClientRect().height)},
+              aria:getAriaInfo(el),
+              pageUrl:location.href,
+              pageTitle:document.title
+            };
+            console.log('${CLOUDY_ELEMENT_PREFIX}'+JSON.stringify(info));
             window.__cloudySelector.active=false;
             if(window.__cloudySelector.overlay)window.__cloudySelector.overlay.remove();
             if(window.__cloudySelector.tooltip)window.__cloudySelector.tooltip.remove();
+            if(window.__cloudySelector.breadcrumb)window.__cloudySelector.breadcrumb.remove();
             window.__cloudySelector=null;
             document.body.style.cursor='';
           },true);
@@ -219,11 +336,26 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
 
   // ── Send to Claude ─────────────────────────
   const handleSendToClaude = useCallback(async () => {
-    if (!selectedInfo || !promptText.trim()) return;
+    if (!selectedEl || !promptText.trim()) return;
     setSending(true);
 
-    // Format the prompt for Claude
-    const message = `[Browser element selected — use available MCP tools to inspect it further if needed]\n${selectedInfo}\n\nChange: ${promptText.trim()}`;
+    const chainStr = selectedEl.parentChain.join(' > ');
+    const stylesStr = Object.entries(selectedEl.computedStyles)
+      .map(([k, v]) => `  ${k}: ${v}`).join('\n');
+
+    const message = [
+      '[Browser element selected]',
+      `Page: ${selectedEl.pageTitle} (${selectedEl.pageUrl})`,
+      `Element: <${selectedEl.tag}>`,
+      `Selector: ${selectedEl.selector}`,
+      selectedEl.xpath ? `XPath: ${selectedEl.xpath}` : '',
+      `Breadcrumb: ${chainStr}`,
+      selectedEl.text ? `Text: "${selectedEl.text.slice(0, 200)}"` : '',
+      selectedEl.html ? `HTML: ${selectedEl.html.slice(0, 500)}` : '',
+      stylesStr ? `Styles:\n${stylesStr}` : '',
+      '',
+      `Change: ${promptText.trim()}`,
+    ].filter(Boolean).join('\n');
 
     try {
       await window.cloudyAPI?.writeToTerminal(message + '\r');
@@ -232,7 +364,7 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
     } catch {
       setSending(false);
     }
-  }, [selectedInfo, promptText]);
+  }, [selectedEl, promptText]);
 
   const handleSendToClaudeKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -241,9 +373,8 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
     }
   }, [handleSendToClaude]);
 
-  // ── Clear selection ────────────────────────
   const clearSelection = useCallback(() => {
-    setSelectedInfo('');
+    setSelectedEl(null);
     setPromptText('');
     window.cloudyAPI?.mcpSetSelectedElement(null);
   }, []);
@@ -265,13 +396,24 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
 
       wv.addEventListener('did-navigate', (e: any) => { setCurrentUrl(e.url); setUrl(e.url); });
       wv.addEventListener('did-navigate-in-page', (e: any) => { setCurrentUrl(e.url); setUrl(e.url); });
-      wv.addEventListener('did-finish-load', () => {
-        injectConsoleCapture();
-      });
+      wv.addEventListener('did-finish-load', () => { injectConsoleCapture(); });
     }
-  }, [visible]); // Only re-create if visibility changes
 
-  if (!visible) return null;
+    const consoleHandler = (e: any) => {
+      const msg = e.message || '';
+      if (msg.startsWith(CLOUDY_ELEMENT_PREFIX)) {
+        try {
+          const data = JSON.parse(msg.slice(CLOUDY_ELEMENT_PREFIX.length));
+          handleElementSelected(data);
+        } catch {}
+      }
+    };
+    wv.addEventListener('console-message', consoleHandler);
+
+    return () => {
+      if (wv) wv.removeEventListener('console-message', consoleHandler);
+    };
+  }, [handleElementSelected, injectConsoleCapture]);
 
   return (
     <div className="browser-panel">
@@ -321,8 +463,8 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
       {/* ── Selector bar ───────────────────── */}
       {selecting && (
         <div className="browser-selector-bar">
-          <span>Element Selector Active — Click any element</span>
-          <button className="browser-btn" onClick={toggleSelecting}>Done</button>
+          <span>🎯 Click any element to select it</span>
+          <button className="browser-btn" onClick={toggleSelecting}>Cancel</button>
         </div>
       )}
 
@@ -330,14 +472,25 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
       <div className="browser-content" ref={webviewContainerRef} />
 
       {/* ── Element info + prompt ──────────── */}
-      {selectedInfo && (
+      {selectedEl && (
         <div className="browser-element-section">
-          <div className="browser-element-info">
-            <div className="browser-element-header">
-              <span className="browser-element-label">Selected Element</span>
-              <button className="browser-clear-btn" onClick={clearSelection} title="Clear selection">&times;</button>
+          <div className="browser-element-header-bar">
+            <div className="browser-element-badge">
+              <span className="browser-el-tag">&lt;{selectedEl.tag}&gt;</span>
+              <span className="browser-el-dims">{selectedEl.boxModel.width}×{selectedEl.boxModel.height}</span>
             </div>
-            <pre>{selectedInfo}</pre>
+            <div className="browser-element-breadcrumb">
+              {selectedEl.parentChain.join(' > ')}
+            </div>
+            <button className="browser-clear-btn" onClick={clearSelection} title="Clear selection">
+              <FiX size={14} />
+            </button>
+          </div>
+
+          <div className="browser-element-details">
+            <div className="browser-el-row"><span className="browser-el-label">Selector</span><code>{selectedEl.selector}</code></div>
+            {selectedEl.xpath && <div className="browser-el-row"><span className="browser-el-label">XPath</span><code>{selectedEl.xpath}</code></div>}
+            {selectedEl.text && <div className="browser-el-row"><span className="browser-el-label">Text</span><span>{selectedEl.text.slice(0, 150)}</span></div>}
           </div>
 
           <div className="browser-prompt-area">
@@ -357,7 +510,7 @@ function BrowserPanel({ visible, onClose, workingDir }: BrowserPanelProps) {
               title="Send to Claude (Enter)"
             >
               <FiSend size={14} />
-              {sending ? 'Sent' : 'Send to Claude'}
+              {sending ? 'Sent' : 'Send'}
             </button>
           </div>
         </div>

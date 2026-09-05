@@ -1,0 +1,47 @@
+{
+  "name": "cloudy-tray",
+  "version": "0.1.0",
+  "description": "System tray tool to run Cloudy proxy and configure Claude Code for any LLM provider",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && electron .",
+    "dev": "tsc && electron .",
+    "typecheck": "tsc --noEmit",
+    "dist": "npm run build && electron-builder --win nsis",
+    "dist:portable": "npm run build && electron-builder --win portable",
+    "dist:dir": "npm run build && electron-builder --win dir"
+  },
+  "build": {
+    "appId": "com.cloudy.tray",
+    "productName": "Cloudy Tray",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "public/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Cloudy-Tray-${version}-setup.exe"
+    }
+  },
+  "dependencies": {
+    "electron-store": "^10.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "electron": "^35.6.0",
+    "electron-builder": "^26.15.3",
+    "electron-packager": "^17.1.2",
+    "typescript": "^5.8.0"
+  }
+}
